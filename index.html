@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Next-Gen AI Resume Analyzer</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/4.1.1/tesseract.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #1a1a2e; --bg-light: #16213e; --primary: #0f3460; --accent: #e94560;
+            --text-light: #f0f0f0; --text-dark: #a8a8a8; --glass-bg: rgba(22, 33, 62, 0.6);
+            --glass-border: rgba(255, 255, 255, 0.1); --success: #3dd598; --warning: #ffc400; --danger: #ef5350;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Poppins', sans-serif; background-color: var(--bg-dark);
+            background-image: radial-gradient(circle at 1px 1px, var(--bg-light) 1px, transparent 0);
+            background-size: 25px 25px; color: var(--text-light); min-height: 100vh; padding: 2rem;
+        }
+        .container { max-width: 1400px; margin: 0 auto; }
+        .header { text-align: center; margin-bottom: 3rem; }
+        .header h1 {
+            font-size: 2.8rem; font-weight: 700; background: linear-gradient(90deg, #ffffff, #a8a8a8);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 0.5rem;
+        }
+        .header p { font-size: 1.2rem; color: var(--text-dark); font-weight: 300; }
+        .card {
+            background: var(--glass-bg); border-radius: 20px; padding: 2rem; border: 1px solid var(--glass-border);
+            backdrop-filter: blur(10px); box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.2); margin-bottom: 2rem;
+        }
+        .input-methods { display: flex; justify-content: center; gap: 1rem; margin-bottom: 1.5rem; }
+        .input-methods button {
+            background: var(--primary); color: var(--text-light); border: 1px solid var(--glass-border);
+            padding: 0.7rem 1.5rem; border-radius: 10px; cursor: pointer; font-family: 'Poppins', sans-serif;
+            font-size: 1rem; transition: all 0.3s ease;
+        }
+        .input-methods button.active { background: var(--accent); box-shadow: 0 0 15px rgba(233, 69, 96, 0.5); }
+        .upload-section { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-bottom: 2rem; }
+        .upload-box, .paste-box {
+            border: 2px dashed var(--primary); border-radius: 15px; padding: 2rem; text-align: center;
+            cursor: pointer; transition: all 0.3s ease; position: relative;
+        }
+        .upload-box:hover, .paste-box:hover { background: rgba(15, 52, 96, 0.5); border-color: var(--accent); }
+        .paste-box { display: none; cursor: default;}
+        .paste-box textarea {
+            width: 100%; height: 150px; background: transparent; border: none; color: var(--text-light);
+            resize: vertical; font-family: 'Poppins', sans-serif; font-size: 0.9rem; outline: none;
+        }
+        .upload-box input { display: none; }
+        .upload-box .icon { font-size: 3rem; margin-bottom: 1rem; color: var(--accent); }
+        .upload-box .icon svg, .insight-box h3 svg { width: 48px; height: 48px; }
+        .upload-box h3 { color: var(--text-light); margin-bottom: 0.5rem; font-weight: 500; }
+        .upload-box p, .paste-box p { color: var(--text-dark); font-size: 0.9rem; }
+        .file-name {
+            margin-top: 1rem; padding: 0.5rem 1rem; background: rgba(61, 213, 152, 0.1);
+            border-radius: 8px; color: var(--success); font-weight: 500; word-break: break-all;
+        }
+        .analyze-btn-container { text-align: center; }
+        .analyze-btn {
+            padding: 1rem 3rem; background: var(--accent); color: white; border: none;
+            border-radius: 12px; font-size: 1.2rem; font-weight: bold; cursor: pointer;
+            transition: all 0.3s ease; box-shadow: 0 0 20px rgba(233, 69, 96, 0.6);
+        }
+        .analyze-btn:hover { transform: translateY(-3px); box-shadow: 0 0 30px rgba(233, 69, 96, 0.8); }
+        .analyze-btn:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; transform: none; }
+        .loading { display: none; text-align: center; padding: 4rem; }
+        .loading.show { display: block; }
+        .spinner {
+            border: 4px solid var(--primary); border-top: 4px solid var(--accent); border-radius: 50%;
+            width: 50px; height: 50px; animation: spin 1s linear infinite; margin: 0 auto 1.5rem;
+        }
+        #loading-message { color: var(--text-dark); }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .results { display: none; }
+        .results.show { display: block; }
+        .results-grid { display: grid; grid-template-columns: 350px 1fr; gap: 2rem; }
+        .score-card {
+            background: var(--glass-bg); padding: 2rem; border-radius: 20px; text-align: center;
+            border: 1px solid var(--glass-border); display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+        }
+        .score-container { position: relative; width: 200px; height: 200px; margin: 1.5rem 0; }
+        .score-container svg { width: 200px; height: 200px; transform: rotate(-90deg); }
+        .score-container circle { fill: none; stroke-width: 15; }
+        .score-bg { stroke: var(--primary); }
+        .score-fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 1.5s ease-out; }
+        .score-number {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 3rem; font-weight: 700;
+        }
+        .insights-container { display: flex; flex-direction: column; gap: 1.5rem; }
+        .insights-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem; }
+        .insight-box { background: var(--glass-bg); padding: 1.5rem; border-radius: 15px; border-left: 5px solid; }
+        .insight-box.strong { border-color: var(--success); } .insight-box.weak { border-color: var(--danger); }
+        .insight-box.improve { border-color: var(--warning); }
+        .insight-box h3 {
+            margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;
+            font-size: 1.1rem; font-weight: 600;
+        }
+        .insight-box ul { list-style: none; padding-left: 0; }
+        .insight-box li { padding: 0.5rem 0; font-size: 0.95rem; border-bottom: 1px solid var(--glass-border); }
+        .insight-box li:last-child { border-bottom: none; }
+        .keywords-section { background: var(--glass-bg); padding: 1.5rem; border-radius: 15px; }
+        .keywords-container { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-top: 1rem; }
+        .keyword-tag {
+            padding: 0.5rem 1rem; background: var(--primary); border-radius: 20px;
+            font-weight: 500; font-size: 0.9rem; transition: all 0.3s ease;
+        }
+        .keyword-tag.matched { background: var(--success); color: #111; box-shadow: 0 0 10px rgba(61, 213, 152, 0.5); }
+        .match-section { display: none; margin-top: 2rem; } .match-section.show { display: block; }
+        .match-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem; }
+        .match-detail-box { background: var(--glass-bg); padding: 1.5rem; border-radius: 15px; }
+        .match-detail-box h4 {
+            font-size: 1.2rem; margin-bottom: 1rem; padding-bottom: 0.5rem; border-bottom: 2px solid;
+        }
+        .match-detail-box.matching h4 { border-color: var(--success); color: var(--success); }
+        .match-detail-box.missing h4 { border-color: var(--danger); color: var(--danger); }
+        .match-detail-box.recs h4 { border-color: var(--warning); color: var(--warning); }
+        #matchScoreContainer {
+            background: linear-gradient(90deg, #16213e, #0f3460); padding: 2rem;
+            border-radius: 15px; text-align: center; margin-bottom: 1.5rem;
+        }
+        #matchScoreContainer h2 { font-weight: 400; color: var(--text-dark); }
+        #matchScore { font-size: 3rem; font-weight: 700; color: var(--success); }
+        #startOverBtn {
+            margin-top: 2rem; padding: 0.8rem 2rem; background: transparent; color: var(--accent);
+            border: 2px solid var(--accent); border-radius: 10px; font-size: 1rem;
+            font-weight: 600; cursor: pointer; transition: all 0.3s ease;
+        }
+        #startOverBtn:hover { background: var(--accent); color: white; }
+        @media (max-width: 1200px) { .results-grid { grid-template-columns: 1fr; } }
+        @media (max-width: 768px) {
+            .upload-section { grid-template-columns: 1fr; } .header h1 { font-size: 2rem; }
+            body { padding: 1rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Next-Gen AI Resume Analyzer</h1>
+            <p>Upload your resume to receive an intelligent ATS score and job description match</p>
+        </div>
+
+        <div class="card" id="uploadCard">
+            <div class="input-methods">
+                <button id="uploadToggleBtn" class="active">Upload Files</button>
+                <button id="pasteToggleBtn">Paste Text</button>
+            </div>
+        
+            <div class="upload-section" id="fileUploadSection">
+                <div class="upload-box" onclick="document.getElementById('resumeInput').click()">
+                    <input type="file" id="resumeInput" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png">
+                    <div class="icon">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24"><path d="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M13.5,16V19H10.5V16H8L12,12L16,16H13.5M13,9V3.5L18.5,9H13Z" /></svg>
+                    </div>
+                    <h3>Upload Resume</h3>
+                    <p>PDF, DOCX, JPG, PNG</p>
+                    <div id="resumeFileName" class="file-name" style="display:none;"></div>
+                </div>
+
+                <div class="upload-box" onclick="document.getElementById('jdInput').click()">
+                    <input type="file" id="jdInput" accept=".pdf,.doc,.docx,.txt">
+                    <div class="icon">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24"><path d="M19 3H5c-1.11 0-2 .89-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.11-.9-2-2-2m-9 14H7v-2h3v2m0-4H7v-2h3v2m0-4H7V7h3v2m7 6h-5v-2h5v2m0-4h-5v-2h5v2m0-4h-5V7h5v2Z" /></svg>
+                    </div>
+                    <h3>Upload Job Description</h3>
+                    <p>(Optional) PDF, DOCX, TXT</p>
+                    <div id="jdFileName" class="file-name" style="display:none;"></div>
+                </div>
+            </div>
+            
+            <div class="upload-section" id="pasteTextSection" style="display: none;">
+                <div class="paste-box">
+                    <h3>Paste Resume Text</h3>
+                    <textarea id="resumeTextarea" placeholder="Paste the full text of your resume here..."></textarea>
+                </div>
+                <div class="paste-box">
+                    <h3>Paste Job Description</h3>
+                    <textarea id="jdTextarea" placeholder="Paste the job description here (optional)..."></textarea>
+                </div>
+            </div>
+
+            <div class="analyze-btn-container">
+                <button class="analyze-btn" id="analyzeBtn" disabled>Analyze</button>
+            </div>
+        </div>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <h3>Analyzing...</h3>
+            <p id="loading-message">Getting things ready</p>
+        </div>
+
+        <div class="results" id="results">
+             <div class="results-grid">
+                <div class="score-card">
+                    <h2>Overall ATS Score</h2>
+                    <div class="score-container">
+                        <svg>
+                            <circle class="score-bg" cx="100" cy="100" r="85"></circle>
+                            <circle class="score-fill" id="scoreCircle" cx="100" cy="100" r="85"></circle>
+                        </svg>
+                        <div class="score-number" id="scoreNumber">0</div>
+                    </div>
+                    <p>This score estimates your resume's compatibility with standard Applicant Tracking Systems.</p>
+                    <button id="startOverBtn">Start Over</button>
+                </div>
+
+                <div class="insights-container">
+                    <div class="insights-grid">
+                        <div class="insight-box strong">
+                            <h3><svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24"><path d="M23,10C23,8.89 22.1,8 21,8H14.68L15.64,3.43C15.66,3.33 15.67,3.22 15.67,3.11C15.67,2.7 15.5,2.32 15.23,2.05L14.17,1L7.59,7.58C7.22,7.95 7,8.45 7,9V19A2,2 0 0,0 9,21H18C18.83,21 19.54,20.5 19.84,19.78L22.86,12.73C22.95,12.5 23,12.26 23,12V10M1,21H5V9H1V21Z" /></svg> Strong Points</h3>
+                            <ul id="strongPoints"></ul>
+                        </div>
+                        <div class="insight-box weak">
+                            <h3><svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24"><path d="M1,14C1,15.11 1.9,16 3,16H9.32L8.36,20.57C8.34,20.67 8.33,20.78 8.33,20.89C8.33,21.3 8.5,21.68 8.77,21.95L9.83,23L16.41,16.42C16.78,16.05 17,15.55 17,15V5A2,2 0 0,0 15,3H6C5.17,3 4.46,3.5 4.16,4.22L1.14,11.27C1.05,11.5 1,11.74 1,12V14M23,3H19V15H23V3Z" /></svg> Weak Points</h3>
+                            <ul id="weakPoints"></ul>
+                        </div>
+                        <div class="insight-box improve">
+                            <h3><svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.5 2 2 6.5 2 12S6.5 22 12 22 22 17.5 22 12 17.5 2 12 2M12 20C7.59 20 4 16.41 4 12S7.59 4 12 4 20 7.59 20 12 16.41 20 12 20M12 10.5C11.17 10.5 10.5 11.17 10.5 12S11.17 13.5 12 13.5 13.5 12.83 13.5 12 12.83 10.5 12 10.5M7.5 12C7.5 14.48 9.52 16.5 12 16.5S16.5 14.48 16.5 12C16.5 9.52 14.48 7.5 12 7.5S7.5 9.52 7.5 12Z" /></svg> Areas for Improvement</h3>
+                            <ul id="improvePoints"></ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="match-section card" id="matchSection">
+                <div id="matchScoreContainer">
+                    <h2>Job Description Match</h2>
+                    <div id="matchScore">0%</div>
+                </div>
+                <div class="match-details">
+                    <div class="match-detail-box matching">
+                        <h4>✅ Matching Skills</h4>
+                        <div id="matchingSkills"></div>
+                    </div>
+                    <div class="match-detail-box missing">
+                        <h4>❌ Missing Keywords</h4>
+                        <div id="missingSkills"></div>
+                    </div>
+                    <div class="match-detail-box recs">
+                        <h4>💡 Recommendations</h4>
+                        <div id="recommendations"></div>
+                    </div>
+                </div>
+            </div>
+             <div class="keywords-section card">
+                <h3>🔑 Extracted Keywords</h3>
+                <div class="keywords-container" id="keywordsContainer"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Global Variables & Setup ---
+        let resumeText = '';
+        let jdText = '';
+        let resumeKeywords = [];
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        const elements = {
+            uploadCard: document.getElementById('uploadCard'), analyzeBtn: document.getElementById('analyzeBtn'),
+            loading: document.getElementById('loading'), loadingMessage: document.getElementById('loading-message'),
+            results: document.getElementById('results'), resumeInput: document.getElementById('resumeInput'),
+            jdInput: document.getElementById('jdInput'), resumeFileName: document.getElementById('resumeFileName'),
+            jdFileName: document.getElementById('jdFileName'), uploadToggleBtn: document.getElementById('uploadToggleBtn'),
+            pasteToggleBtn: document.getElementById('pasteToggleBtn'), fileUploadSection: document.getElementById('fileUploadSection'),
+            pasteTextSection: document.getElementById('pasteTextSection'), resumeTextarea: document.getElementById('resumeTextarea'),
+            jdTextarea: document.getElementById('jdTextarea'), startOverBtn: document.getElementById('startOverBtn'),
+        };
+
+        // --- Event Listeners ---
+        elements.resumeInput.addEventListener('change', (e) => handleFileUpload(e, 'resume'));
+        elements.jdInput.addEventListener('change', (e) => handleFileUpload(e, 'jd'));
+        elements.resumeTextarea.addEventListener('input', (e) => handleTextPaste(e, 'resume'));
+        elements.jdTextarea.addEventListener('input', (e) => handleTextPaste(e, 'jd'));
+        elements.analyzeBtn.addEventListener('click', analyze);
+        elements.startOverBtn.addEventListener('click', resetApp);
+        elements.uploadToggleBtn.addEventListener('click', () => toggleInputMethod('upload'));
+        elements.pasteToggleBtn.addEventListener('click', () => toggleInputMethod('paste'));
+
+        function toggleInputMethod(method) {
+            const isUpload = method === 'upload';
+            elements.uploadToggleBtn.classList.toggle('active', isUpload);
+            elements.pasteToggleBtn.classList.toggle('active', !isUpload);
+            elements.fileUploadSection.style.display = isUpload ? 'grid' : 'none';
+            elements.pasteTextSection.style.display = isUpload ? 'none' : 'grid';
+            checkReadyState();
+        }
+        
+        async function handleFileUpload(e, type) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const fileNameEl = type === 'resume' ? elements.resumeFileName : elements.jdFileName;
+            fileNameEl.textContent = file.name;
+            fileNameEl.style.display = 'block';
+            try {
+                updateLoadingMessage(`Extracting text from ${file.name}...`);
+                const text = await extractTextFromFile(file);
+                if (type === 'resume') resumeText = text; else jdText = text;
+            } catch (error) {
+                alert(`Error reading ${type} file: ${error.message}`);
+                fileNameEl.style.display = 'none';
+            }
+            checkReadyState();
+        }
+        
+        function handleTextPaste(e, type) {
+            if (type === 'resume') resumeText = e.target.value; else jdText = e.target.value;
+            checkReadyState();
+        }
+
+        function checkReadyState() {
+            elements.analyzeBtn.disabled = !resumeText.trim();
+        }
+
+        async function extractTextFromFile(file) {
+            const fileType = file.name.split('.').pop().toLowerCase();
+            if (fileType === 'pdf') return await extractPDFText(file);
+            if (fileType === 'doc' || fileType === 'docx') return await extractDOCText(file);
+            if (['jpg', 'jpeg', 'png'].includes(fileType)) return await extractImageText(file);
+            if (fileType === 'txt') return await file.text();
+            throw new Error(`Unsupported file type: ${fileType}`);
+        }
+
+        async function extractPDFText(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            let text = '';
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const content = await page.getTextContent();
+                text += content.items.map(item => item.str).join(' ') + '\n';
+            }
+            return text;
+        }
+
+        async function extractDOCText(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const result = await mammoth.extractRawText({ arrayBuffer });
+            return result.value;
+        }
+
+        async function extractImageText(file) {
+            const worker = await Tesseract.createWorker('eng');
+            const ret = await worker.recognize(file);
+            await worker.terminate();
+            return ret.data.text;
+        }
+        
+        function updateLoadingMessage(message) {
+            elements.loadingMessage.textContent = message;
+        }
+
+        // --- CORRECTED ANALYSIS FUNCTION ---
+        async function analyze() {
+            if (!resumeText.trim()) {
+                alert('Please provide your resume text or upload a file.');
+                return;
+            }
+
+            elements.uploadCard.style.display = 'none';
+            elements.results.classList.remove('show');
+            elements.loading.classList.add('show');
+
+            let messageIndex = 0;
+            const messages = ["Connecting to AI Assistant...", "Parsing resume structure...", "Evaluating key sections...", "Finalizing analysis..."];
+            updateLoadingMessage(messages[0]);
+            const messageInterval = setInterval(() => {
+                messageIndex++;
+                updateLoadingMessage(messages[messageIndex % messages.length]);
+            }, 1500);
+
+            try {
+                const response = await fetch('http://localhost:3000/api/analyze', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ resumeText, jdText })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Server error: ${response.statusText}`);
+                }
+
+                const apiResult = await response.json();
+                
+                const rawContent = apiResult.choices[0].message.reasoning || apiResult.choices[0].message.content;
+
+                if (!rawContent || !rawContent.includes('{')) {
+                    throw new Error("AI response did not contain valid JSON.");
+                }
+
+                const jsonString = rawContent.substring(rawContent.indexOf('{'), rawContent.lastIndexOf('}') + 1);
+                const analysis = JSON.parse(jsonString);
+
+                displayResults(analysis);
+
+                if (jdText.trim() && analysis.matchAnalysis) {
+                    displayMatchResults(analysis.matchAnalysis);
+                } else {
+                    document.getElementById('matchSection').classList.remove('show');
+                }
+
+            } catch (error) {
+                console.error("Analysis failed:", error);
+                alert("An error occurred during analysis. Make sure your backend server is running and check the console.");
+            } finally {
+                clearInterval(messageInterval);
+                elements.loading.classList.remove('show');
+                elements.results.classList.add('show');
+                window.scrollTo({ top: elements.results.offsetTop - 30, behavior: 'smooth' });
+            }
+        }
+
+        // --- Display Logic ---
+        function displayResults(analysis) {
+            animateScore(analysis.score);
+            updateList('strongPoints', analysis.strongPoints, 'No specific strong points identified.');
+            updateList('weakPoints', analysis.weakPoints, 'No major weak points found!');
+            updateList('improvePoints', analysis.improvements, 'Looks great! No specific improvements suggested.');
+            resumeKeywords = analysis.keywords || [];
+            updateKeywords(resumeKeywords, []);
+        }
+        
+        function displayMatchResults(matchAnalysis) {
+            document.getElementById('matchSection').classList.add('show');
+            document.getElementById('matchScore').textContent = matchAnalysis.matchScore + '%';
+            updateKeywordTagsWithMatches(matchAnalysis.matchingSkills);
+            document.getElementById('matchingSkills').innerHTML = matchAnalysis.matchingSkills.length > 0 ? matchAnalysis.matchingSkills.map(s => `<div>✓ ${s}</div>`).join('') : '<p>No direct matches found.</p>';
+            document.getElementById('missingSkills').innerHTML = matchAnalysis.missingSkills.length > 0 ? matchAnalysis.missingSkills.map(s => `<div>○ ${s}</div>`).join('') : '<p>All key skills seem to be present!</p>';
+            document.getElementById('recommendations').innerHTML = matchAnalysis.recommendations.map(r => `<div>• ${r}</div>`).join('');
+        }
+        
+        function updateList(elementId, items, defaultText) {
+            const list = document.getElementById(elementId);
+            list.innerHTML = '';
+            const points = items && items.length > 0 ? items : [defaultText];
+            points.forEach(point => {
+                const li = document.createElement('li');
+                li.textContent = point;
+                list.appendChild(li);
+            });
+        }
+        
+        function updateKeywords(keywords, matchedSkills) {
+            const container = document.getElementById('keywordsContainer');
+            container.innerHTML = '';
+            (keywords || []).forEach(keyword => {
+                const tag = document.createElement('span');
+                tag.className = 'keyword-tag';
+                const isMatched = matchedSkills.some(ms => ms.toLowerCase().includes(keyword.toLowerCase()));
+                if(isMatched) tag.classList.add('matched');
+                tag.textContent = keyword;
+                container.appendChild(tag);
+            });
+        }
+
+        function updateKeywordTagsWithMatches(matchingSkills) {
+             updateKeywords(resumeKeywords, matchingSkills);
+        }
+
+        function animateScore(finalScore) {
+            const scoreNumber = document.getElementById('scoreNumber');
+            const scoreCircle = document.getElementById('scoreCircle');
+            const radius = scoreCircle.r.baseVal.value;
+            const circumference = 2 * Math.PI * radius;
+            scoreCircle.style.strokeDasharray = `${circumference} ${circumference}`;
+            let currentScore = 0;
+            const interval = setInterval(() => {
+                currentScore++;
+                scoreNumber.textContent = currentScore;
+                const offset = circumference - (currentScore / 100) * circumference;
+                scoreCircle.style.strokeDashoffset = offset;
+                if (currentScore >= finalScore) clearInterval(interval);
+            }, 15);
+        }
+        
+        function resetApp() {
+            resumeText = ''; jdText = ''; resumeKeywords = [];
+            elements.resumeInput.value = ''; elements.jdInput.value = '';
+            elements.resumeTextarea.value = ''; elements.jdTextarea.value = '';
+            elements.resumeFileName.style.display = 'none'; elements.jdFileName.style.display = 'none';
+            elements.results.classList.remove('show'); elements.uploadCard.style.display = 'block';
+            elements.analyzeBtn.disabled = true;
+            toggleInputMethod('upload');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# Environment variables
+.env
+*.env
+
+# Dependencies
+node_modules/
+
+# Archives
+*.zip
+
+# OS-specific files
+.DS_Store
+Thumbs.db
